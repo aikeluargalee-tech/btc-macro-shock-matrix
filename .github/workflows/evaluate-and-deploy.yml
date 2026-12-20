@@ -1,0 +1,86 @@
+# Stateless evaluation and GitHub Pages deployment for BTC Macro Shock Matrix.
+# No repository writes needed: only reads public feeds and deploys the generated site artifact.
+name: Evaluate and deploy
+
+on:
+  schedule:
+    - cron: "11,41 * * * *"      # every 30 min, UTC, best-effort (staggered)
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evaluate-and-deploy
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.ref_name }}
+
+      # actions/setup-python v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install ".[dev]"
+
+      - name: Run unit tests
+        run: python -m pytest -q
+
+      - name: Evaluate 3-layer matrix
+        run: |
+          mkdir -p site/data
+          python -m btc_macro_shock_matrix evaluate --include-archive --out-dir site/data
+          test -s site/data/macro_shock_event.json
+          test -s site/data/hermes_handoff_bundle.json
+
+      - name: Write workflow summary
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          ev = json.load(open("site/data/macro_shock_event.json", encoding="utf-8"))
+          print("## BTC Macro Shock Matrix")
+          print(f"- Alert state: **{ev['alert_state']}** (score {ev['composite_score']}/100)")
+          print(f"- Evaluated: `{ev['timestamp_utc']}` / `{ev['timestamp_sgt']}`")
+          print(f"- TradFi open: `{ev['tradfi_session_open']}` | Data status: `{ev['data_status']}`")
+          print(f"- Live core proxies: {ev['proxy_eval']['live_core_count']}/5 | Missing: {ev['missing_proxies']}")
+          print(f"- BTC range/ATR14: {ev['proxy_eval']['btc_candle_range_atr14_ratio']}")
+          print("- Scheduled refresh is best-effort; not real-time.")
+          PY
+
+      # actions/upload-pages-artifact v5.0.0
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          path: site
+
+  deploy:
+    needs: evaluate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # actions/deploy-pages v5.0.1
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+
+      - name: Show Pages URL
+        run: echo "Dashboard URL - ${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"

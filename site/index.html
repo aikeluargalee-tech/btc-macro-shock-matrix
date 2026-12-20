@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="robots" content="noindex">
+  <title>BTC Macro Shock Matrix</title>
+  <style>
+    :root {
+      --bg:#0e1116; --panel:#161b22; --line:#2a323d; --text:#e6edf3; --muted:#8b98a8;
+      --green:#3fb950; --amber:#d29922; --red:#f85149; --teal:#2dd4bf; --off:#6e7681; --link:#58a6ff;
+    }
+    @media (prefers-color-scheme: light) {
+      :root { --bg:#f6f8fa; --panel:#fff; --line:#d0d7de; --text:#1f2328; --muted:#59636e;
+              --green:#1a7f37; --amber:#9a6700; --red:#cf222e; --teal:#0d9488; --off:#6e7781; --link:#0969da; }
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+    .wrap { max-width:960px; margin:0 auto; padding:16px 14px 40px; }
+    h1 { margin:0; font-size:1.35rem; letter-spacing:.06em; }
+    h2 { font-size:1.05rem; margin:22px 0 8px; }
+    .sub { color:var(--muted); font-size:.85rem; margin:4px 0 12px; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin-bottom:10px; }
+    .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .badge { display:inline-block; padding:2px 10px; border-radius:999px; font-size:.78rem; font-weight:700; border:1px solid var(--line); }
+    .b-GREEN_NOISE { color:var(--green); border-color:var(--green); }
+    .b-AMBER_WATCH { color:var(--amber); border-color:var(--amber); }
+    .b-RED_CONFIRMED_RISK_OFF { color:var(--red); border-color:var(--red); }
+    .b-TEAL_CONFIRMED_RISK_ON { color:var(--teal); border-color:var(--teal); }
+    .b-PROVISIONAL_WEEKEND_SHOCK { color:var(--amber); border-color:var(--amber); }
+    .b-DEGRADED_DATA_UNAVAILABLE { color:var(--red); border-color:var(--red); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:8px; }
+    .k { color:var(--muted); font-size:.75rem; }
+    .v { font-size:.95rem; font-weight:600; overflow-wrap:anywhere; }
+    .list { margin:6px 0 0; padding-left:18px; }
+    .list li { margin:4px 0; font-size:.88rem; }
+    a { color:var(--link); }
+    .err { color:var(--red); font-weight:600; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>BTC MACRO SHOCK MATRIX</h1>
+    <p class="sub">3-layer confirmation funnel (tiered headline filter + cross-asset proxies + weekend fallback). Read-only context — not trading advice. Scheduled refresh is best-effort.</p>
+
+    <section id="err" class="card err" hidden></section>
+
+    <section class="card" id="summary">
+      <div class="row">
+        <span id="state-badge" class="badge">Loading…</span>
+        <span id="score-badge" class="badge">Score: —</span>
+        <span id="session-badge" class="badge">Session: —</span>
+        <span id="data-badge" class="badge">Data: —</span>
+      </div>
+      <div class="grid" style="margin-top:10px">
+        <div><div class="k">Evaluated (UTC)</div><div class="v" id="ts-utc">—</div></div>
+        <div><div class="k">Evaluated (SGT, UTC+8)</div><div class="v" id="ts-sgt">—</div></div>
+        <div><div class="k">Regime Signature</div><div class="v" id="regime">—</div></div>
+        <div><div class="k">VIX Level / Regime</div><div class="v" id="vix">—</div></div>
+        <div><div class="k">BTC Range / ATR14</div><div class="v" id="btc-atr">—</div></div>
+        <div><div class="k">Posture Hint</div><div class="v" id="posture">—</div></div>
+      </div>
+    </section>
+
+    <h2>Layer 1 — Headline Gate</h2>
+    <section class="card" id="l1">Loading…</section>
+
+    <h2>Layer 2 — Cross-Asset Tape</h2>
+    <section class="card" id="l2">Loading…</section>
+
+    <h2>Tier 3 — Slow Liquidity Digest (0 pts)</h2>
+    <section class="card" id="t3">Loading…</section>
+
+    <h2>Upstream News Radar</h2>
+    <section class="card" id="radar">Loading…</section>
+
+    <p class="sub">
+      Machine-readable JSON:
+      <a href="data/macro_shock_event.json">macro_shock_event.json</a> ·
+      <a href="data/hermes_handoff_bundle.json">hermes_handoff_bundle.json</a>
+    </p>
+  </main>
+  <script>
+    (function () {
+      'use strict';
+      function $(id) { return document.getElementById(id); }
+      function el(t, c, txt) { var n = document.createElement(t); if (c) n.className = c; if (txt !== undefined && txt !== null) n.textContent = String(txt); return n; }
+      function clr(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+      function safeUrl(u) { try { var p = new URL(u); return (p.protocol === 'https:' || p.protocol === 'http:') ? p.href : null; } catch (e) { return null; } }
+
+      var url = new URL('data/macro_shock_event.json', document.baseURI).href + '?t=' + Date.now();
+      fetch(url, { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (ev) {
+        var sb = $('state-badge');
+        sb.textContent = ev.alert_state || 'UNKNOWN';
+        sb.className = 'badge b-' + (ev.alert_state || '');
+        $('score-badge').textContent = 'Score: ' + ev.composite_score + ' / 100';
+        $('session-badge').textContent = ev.tradfi_session_open ? 'TradFi: OPEN (CME)' : 'TradFi: CLOSED (Weekend/Maint)';
+        $('data-badge').textContent = 'Data: ' + ev.data_status;
+        $('ts-utc').textContent = ev.timestamp_utc || '—';
+        $('ts-sgt').textContent = ev.timestamp_sgt || '—';
+        var rm = ev.regime_match || {};
+        $('regime').textContent = (rm.signature || 'NONE') + ' (' + (rm.bias || 'NONE') + ')';
+        var pe = ev.proxy_eval || {};
+        $('vix').textContent = (pe.vix_level === null || pe.vix_level === undefined ? '—' : pe.vix_level) + ' / ' + (rm.vix_regime || 'UNKNOWN');
+        $('btc-atr').textContent = (pe.btc_candle_range_atr14_ratio === null || pe.btc_candle_range_atr14_ratio === undefined) ? '—' : pe.btc_candle_range_atr14_ratio + 'x';
+        $('posture').textContent = ev.recommended_posture || 'NO_ACTION';
+
+        var l1 = $('l1'); clr(l1);
+        var he = ev.headline_eval || {};
+        l1.appendChild(el('div', null, 'Tier: ' + (he.tier_matched || 'NONE') + ' · Score: ' + (he.score || 0) + ' · Primary wires (T1): ' + (he.primary_wire_count || 0) + ' · Commentary excluded: ' + (he.excluded_count || 0)));
+        if (he.title) {
+          var p = el('p', null, null);
+          var href = safeUrl(he.url);
+          if (href) { var a = el('a', null, he.title); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; p.appendChild(a); }
+          else { p.textContent = he.title; }
+          l1.appendChild(p);
+        }
+
+        var l2 = $('l2'); clr(l2);
+        l2.appendChild(el('div', null, 'Live core proxies: ' + (pe.live_core_count || 0) + '/5 · Missing/stale: ' + ((ev.missing_proxies || []).join(', ') || 'none') + ' · Proxy score: ' + (pe.score || 0)));
+        var bc = (pe.breached_core || []).concat(pe.breached_tiebreakers || []);
+        if (!bc.length) {
+          l2.appendChild(el('div', 'sub', 'No core or tiebreaker proxies breached threshold.'));
+        } else {
+          var ul = el('ul', 'list');
+          bc.forEach(function (b) {
+            ul.appendChild(el('li', null, b.id + ' (' + b.window + '): ' + b.direction + ' ' + b.move_value + ' ' + b.unit + (b.zscore !== null ? ' (z=' + b.zscore + ')' : ' [' + b.trigger_mode + ']')));
+          });
+          l2.appendChild(ul);
+        }
+
+        var t3 = $('t3'); clr(t3);
+        var td = ev.tier3_digest || [];
+        if (!td.length) {
+          t3.appendChild(el('div', 'sub', 'No Tier 3 slow-liquidity drift headlines in current batch.'));
+        } else {
+          var ul3 = el('ul', 'list');
+          td.slice(0, 12).forEach(function (item) {
+            var li = el('li');
+            var href = safeUrl(item.url);
+            if (href) { var a = el('a', null, item.title); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; li.appendChild(a); }
+            else { li.textContent = item.title; }
+            if (item.matched_terms && item.matched_terms.length) li.appendChild(el('span', 'k', '  [' + item.matched_terms.join(', ') + ']'));
+            ul3.appendChild(li);
+          });
+          t3.appendChild(ul3);
+        }
+
+        var rd = $('radar'); clr(rd);
+        var rs = ev.radar_status || {};
+        rd.appendChild(el('div', null, 'Status: ' + (rs.overall_status || 'UNKNOWN') + ' · Healthy: ' + (rs.healthy_sources_count ?? '—') + '/' + (rs.enabled_sources_count ?? '—') + ' · Last success (UTC): ' + (rs.last_successful_cycle_at_utc || '—') + ' · Stale warning: ' + String(rs.stale_warning)));
+        if (ev.reopen_verification_required) {
+          rd.appendChild(el('div', 'sub', 'Weekend provisional shock — reopen verification scheduled at ' + ev.reopen_check_utc + ' / ' + ev.reopen_check_sgt));
+        }
+      }).catch(function (e) {
+        var box = $('err'); box.hidden = false; box.textContent = 'Could not load macro_shock_event.json: ' + e.message;
+      });
+    })();
+  </script>
+</body>
+</html>

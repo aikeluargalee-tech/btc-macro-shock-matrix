@@ -1,0 +1,269 @@
+{
+  "schema_version": "1.0.0",
+  "spec_name": "btc_macro_shock_matrix_v1",
+  "default_posture": "NO_ACTION",
+  "display_timezones": ["UTC", "Asia/Singapore"],
+  "data_integrity_policy": {
+    "allow_synthetic_fill": false,
+    "max_feed_staleness_minutes": 30,
+    "min_live_core_proxies_weekday": 3,
+    "on_insufficient_data_state": "DEGRADED_DATA_UNAVAILABLE"
+  },
+  "session_calendar": {
+    "tradfi_reference_exchange": "CME_GLOBEX",
+    "canonical_timezone": "America/New_York",
+    "weekly_open_local": { "day": "SUN", "time": "18:00" },
+    "weekly_close_local": { "day": "FRI", "time": "17:00" },
+    "daily_maintenance_break_local": { "start": "17:00", "end": "18:00" },
+    "reference_conversions": {
+      "EST_winter": {
+        "weekend_closed_utc": "FRI 22:00 - SUN 23:00 UTC",
+        "weekend_closed_sgt": "SAT 06:00 - MON 07:00 SGT"
+      },
+      "EDT_summer": {
+        "weekend_closed_utc": "FRI 21:00 - SUN 22:00 UTC",
+        "weekend_closed_sgt": "SAT 05:00 - MON 06:00 SGT"
+      }
+    }
+  },
+  "layer1_keyword_filter": {
+    "negative_exclusions": {
+      "drop_terms": [
+        "could", "might", "may", "warns", "fears", "predicts",
+        "analyst says", "strategist", "preview", "what to watch",
+        "ahead of", "poll shows", "survey", "why bitcoin",
+        "price prediction", "opinion", "op-ed"
+      ],
+      "decision_maker_override_whitelist": [
+        "fed chair", "powell", "treasury secretary",
+        "boj governor", "ueda", "ecb president", "lagarde",
+        "us president", "white house statement"
+      ]
+    },
+    "primary_wire_sources": [
+      "reuters", "associated press", "bloomberg",
+      "federal reserve", "us treasury", "bank of japan", "ecb"
+    ],
+    "tier1_circuit_breakers": {
+      "score_points": 35,
+      "window_gated": false,
+      "require_actor_plus_shock_pair": true,
+      "buckets": {
+        "geopolitics": {
+          "actors": ["us", "iran", "israel", "china", "taiwan", "russia", "nato", "opec", "pentagon", "white house"],
+          "shock_terms": [
+            "missile strike", "airstrike", "retaliation", "strait closed",
+            "martial law", "sanctions imposed", "emergency tariff", "blockade", "mobilization"
+          ]
+        },
+        "banking_credit": {
+          "actors": ["fdic", "fed", "bank", "treasury", "moody's", "fitch", "s&p", "credit", "hedge fund", "clearinghouse"],
+          "shock_terms": [
+            "bank failure", "insolvency", "withdrawals halted", "emergency lending",
+            "bailout", "sovereign downgrade", "liquidity crunch", "margin call cascade", "default"
+          ]
+        },
+        "fx_central_bank": {
+          "actors": ["fed", "fomc", "boj", "mof", "ecb", "pboc", "boe", "central bank"],
+          "shock_terms": [
+            "emergency rate cut", "emergency hike", "unscheduled meeting",
+            "yen intervention", "currency intervention", "yield curve control scrap", "carry trade unwind"
+          ]
+        }
+      }
+    },
+    "tier2_scheduled_catalysts": {
+      "score_points": 25,
+      "window_gated": true,
+      "active_window_minutes": { "pre_event": 15, "post_event": 90 },
+      "calendar_entities": [
+        "fomc", "powell", "boj", "ueda", "ecb", "cpi",
+        "core pce", "nonfarm payrolls", "nfp", "treasury auction", "gdp"
+      ],
+      "required_surprise_modifiers": [
+        "unexpectedly", "hotter than expected", "cools sharply", "below consensus",
+        "above consensus", "surprise hike", "surprise cut", "tail on auction",
+        "hawkish pivot", "dovish shift", "revises down", "revises up"
+      ]
+    },
+    "tier3_slow_regime_drift": {
+      "score_points": 0,
+      "routing": "DAILY_WEEKLY_DIGEST_ONLY",
+      "terms": [
+        "global m2", "balance sheet expansion", "balance sheet runoff",
+        "qt taper", "tga drawdown", "reverse repo", "real yields",
+        "fiscal deficit", "etf multi-day outflow", "etf multi-day inflow"
+      ]
+    }
+  },
+  "layer2_cross_asset_matrix": {
+    "evaluation_windows": ["1h", "4h"],
+    "threshold_mode": "ZSCORE_PRIMARY_WITH_STATIC_FALLBACK",
+    "zscore_lookback_days": 30,
+    "zscore_trigger_min": 2.0,
+    "vix_circuit_breaker": {
+      "calm_max": 15.0,
+      "chop_max": 25.0,
+      "stress_min": 25.0,
+      "intraday_spike_pct_min": 10.0
+    },
+    "core_proxies": [
+      {
+        "id": "DXY",
+        "symbol_yahoo": "DX-Y.NYB",
+        "role": "dollar_funding_tightness",
+        "static_move_unit": "pct",
+        "static_threshold": 0.6,
+        "risk_off_dir": "UP",
+        "risk_on_dir": "DOWN",
+        "points_on_breach": 12
+      },
+      {
+        "id": "NQ",
+        "symbol_yahoo": "NQ=F",
+        "role": "institutional_high_beta_appetite",
+        "static_move_unit": "pct",
+        "static_threshold": 1.25,
+        "risk_off_dir": "DOWN",
+        "risk_on_dir": "UP",
+        "points_on_breach": 12
+      },
+      {
+        "id": "VIX",
+        "symbol_yahoo": "^VIX",
+        "role": "equity_stress_correlation_breaker",
+        "static_move_unit": "pct",
+        "static_threshold": 10.0,
+        "risk_off_dir": "UP",
+        "risk_on_dir": "DOWN",
+        "points_on_breach": 12
+      },
+      {
+        "id": "USDJPY",
+        "symbol_yahoo": "JPY=X",
+        "role": "yen_carry_trade_valve",
+        "static_move_unit": "pct",
+        "static_threshold": 0.9,
+        "risk_off_dir": "DOWN",
+        "risk_on_dir": "UP",
+        "points_on_breach": 12
+      },
+      {
+        "id": "US10Y",
+        "symbol_yahoo": "^TNX",
+        "role": "cost_of_capital_and_haven_demand",
+        "static_move_unit": "bps",
+        "static_threshold": 10.0,
+        "risk_off_dir": "CONTEXT_DEPENDENT",
+        "risk_on_dir": "DOWN",
+        "points_on_breach": 12
+      }
+    ],
+    "tiebreaker_proxies": [
+      {
+        "id": "WTI",
+        "symbol_yahoo": "CL=F",
+        "role": "geopolitical_supply_shock",
+        "static_move_unit": "pct",
+        "static_threshold": 3.0,
+        "points_on_breach": 5
+      },
+      {
+        "id": "GOLD",
+        "symbol_yahoo": "GC=F",
+        "role": "haven_debasement_rotation",
+        "static_move_unit": "pct",
+        "static_threshold": 1.5,
+        "points_on_breach": 5
+      }
+    ],
+    "regime_signatures": [
+      {
+        "id": "HAWKISH_INFLATION_SHOCK",
+        "bias": "RISK_OFF",
+        "required_min_matches": 2,
+        "expected_directions": {
+          "DXY": "UP",
+          "US10Y": "UP",
+          "NQ": "DOWN",
+          "VIX": "UP"
+        },
+        "btc_posture": "PAUSE_DIP_BIDS_WATCH_REAL_RATE_REPRICING"
+      },
+      {
+        "id": "SYSTEMIC_PANIC_WAR_SHOCK",
+        "bias": "RISK_OFF",
+        "required_min_matches": 2,
+        "expected_directions": {
+          "DXY": "UP",
+          "US10Y": "DOWN",
+          "NQ": "DOWN",
+          "VIX": "UP",
+          "USDJPY": "DOWN"
+        },
+        "btc_posture": "DEFENSIVE_STAGE1_LIQUIDITY_ATM_ALERT"
+      },
+      {
+        "id": "FISCAL_CREDIBILITY_STRESS",
+        "bias": "HYBRID",
+        "required_min_matches": 2,
+        "expected_directions": {
+          "DXY": "DOWN",
+          "US10Y": "UP",
+          "NQ": "DOWN",
+          "VIX": "UP",
+          "USDJPY": "DOWN"
+        },
+        "btc_posture": "WATCH_FOR_STAGE2_HAVEN_ROTATION_WITH_GOLD"
+      },
+      {
+        "id": "DOVISH_LIQUIDITY_PIVOT",
+        "bias": "RISK_ON",
+        "required_min_matches": 2,
+        "expected_directions": {
+          "DXY": "DOWN",
+          "US10Y": "DOWN",
+          "NQ": "UP",
+          "VIX": "DOWN"
+        },
+        "btc_posture": "MACRO_TAILWIND_ALLOW_SPOT_ROTATION"
+      }
+    ]
+  },
+  "layer3_decision_gate": {
+    "scoring_caps": {
+      "headline_max": 35,
+      "core_proxy_max": 40,
+      "tiebreaker_max": 10,
+      "coherence_bonus": 10,
+      "vix_stress_bonus": 5
+    },
+    "states": {
+      "GREEN_NOISE": {
+        "rule": "score <= 35 OR (tradfi_open AND core_breaches == 0)",
+        "action": "AUTO_DROP"
+      },
+      "AMBER_WATCH": {
+        "rule": "tradfi_open AND ((headline_score > 0 AND core_breaches == 1) OR (headline_score == 0 AND core_breaches >= 2) OR matched_signature == 'FISCAL_CREDIBILITY_STRESS')",
+        "action": "LOG_AND_MONITOR_NO_EXECUTION"
+      },
+      "RED_CONFIRMED_RISK_OFF": {
+        "rule": "tradfi_open AND score >= 60 AND headline_score >= 25 AND core_breaches >= 2 AND matched_signature_bias == 'RISK_OFF'",
+        "action": "TRIGGER_RISK_OFF_ALERT_PAUSE_MEAN_REVERSION_BIDS"
+      },
+      "TEAL_CONFIRMED_RISK_ON": {
+        "rule": "tradfi_open AND score >= 60 AND headline_score >= 25 AND core_breaches >= 2 AND matched_signature_bias == 'RISK_ON'",
+        "action": "TRIGGER_RISK_ON_ALERT"
+      },
+      "PROVISIONAL_WEEKEND_SHOCK": {
+        "rule": "NOT tradfi_open AND tier1_primary_wire_count >= 2 AND btc_candle_range_atr14_ratio >= 2.0",
+        "action": "FLAG_PROVISIONAL_UNTIL_SUNDAY_CME_OPEN",
+        "reopen_verification_required": true
+      },
+      "DEGRADED_DATA_UNAVAILABLE": {
+        "rule": "tradfi_open AND live_core_proxy_count < 3",
+        "action": "FAIL_CLOSED_EMIT_DATA_UNAVAILABLE"
+      }
+    }
+  }
+}
