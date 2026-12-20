@@ -37,6 +37,14 @@
     .list li { margin:4px 0; font-size:.88rem; }
     a { color:var(--link); }
     .err { color:var(--red); font-weight:600; }
+    .tbl-wrap { overflow-x:auto; margin-top:10px; }
+    table { width:100%; border-collapse:collapse; font-size:.82rem; }
+    th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+    th { color:var(--muted); font-weight:600; font-size:.75rem; }
+    .st-FRESH { color:var(--green); font-weight:700; }
+    .st-BREACHED { color:var(--red); font-weight:700; }
+    .st-STALE { color:var(--amber); font-weight:700; }
+    .st-MISSING { color:var(--red); font-weight:700; }
   </style>
 </head>
 <body>
@@ -131,6 +139,28 @@
             ul.appendChild(el('li', null, b.id + ' (' + b.window + '): ' + b.direction + ' ' + b.move_value + ' ' + b.unit + (b.zscore !== null ? ' (z=' + b.zscore + ')' : ' [' + b.trigger_mode + ']')));
           });
           l2.appendChild(ul);
+        }
+        var ps = pe.proxy_status || [];
+        if (ps.length) {
+          var tw = el('div', 'tbl-wrap');
+          var tbl = el('table');
+          var thead = el('thead'), hr = el('tr');
+          ['Proxy', 'Group', 'Level', 'Last Bar (UTC)', 'Last Bar (SGT)', 'Age', 'Status / Reason'].forEach(function (h) { hr.appendChild(el('th', null, h)); });
+          thead.appendChild(hr); tbl.appendChild(thead);
+          var tbody = el('tbody');
+          ps.forEach(function (r) {
+            var tr = el('tr');
+            tr.appendChild(el('td', null, r.id + ' (' + r.symbol + ')'));
+            tr.appendChild(el('td', null, r.group));
+            tr.appendChild(el('td', null, (r.level === null || r.level === undefined) ? '—' : String(r.level)));
+            tr.appendChild(el('td', null, r.last_bar_utc ? r.last_bar_utc.replace('T', ' ').slice(0, 16) + ' UTC' : '—'));
+            tr.appendChild(el('td', null, r.last_bar_sgt ? r.last_bar_sgt.replace('T', ' ').slice(0, 16) + ' SGT' : '—'));
+            tr.appendChild(el('td', null, (r.age_minutes === null || r.age_minutes === undefined) ? '—' : (r.age_minutes < 120 ? r.age_minutes + ' min' : (r.age_minutes / 60).toFixed(1) + ' h')));
+            var stTxt = r.status + (r.reason ? ' (' + r.reason + ')' : '');
+            tr.appendChild(el('td', 'st-' + r.status, stTxt));
+            tbody.appendChild(tr);
+          });
+          tbl.appendChild(tbody); tw.appendChild(tbl); l2.appendChild(tw);
         }
 
         var t3 = $('t3'); clr(t3);

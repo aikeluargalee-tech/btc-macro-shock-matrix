@@ -6,6 +6,8 @@ import math
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from btc_macro_shock_matrix.session_calendar import iso_sgt, iso_utc
+
 
 @dataclass
 class Bar:
@@ -178,6 +180,34 @@ def compute_btc_atr14_ratio(bars: list[Bar]) -> float | None:
     return round(latest_range / atr14, 2)
 
 
+def _status_row(pid: str, group: str, symbol: str, series: ProxySeries, now_utc: datetime,
+                max_stale: int, live: bool, level: float | None, breached: bool, reason: str | None) -> dict:
+    last_dt = series.last_bar_ts_utc.astimezone(timezone.utc) if series.last_bar_ts_utc else None
+    age_min = round((now_utc - last_dt).total_seconds() / 60.0, 1) if last_dt else None
+    lvl = round(float(level), 4) if level is not None else (
+        round(float(series.bars_1h[-1].close), 4) if series.bars_1h else None
+    )
+    if live:
+        status = "BREACHED" if breached else "FRESH"
+    elif reason and reason.startswith("stale_"):
+        status = "STALE"
+    else:
+        status = "MISSING"
+    return {
+        "id": pid,
+        "group": group,
+        "symbol": symbol,
+        "live": live,
+        "level": lvl,
+        "last_bar_utc": iso_utc(last_dt) if last_dt else None,
+        "last_bar_sgt": iso_sgt(last_dt) if last_dt else None,
+        "age_minutes": age_min,
+        "status": status,
+        "reason": reason,
+        "breached": breached,
+    }
+
+
 def evaluate_layer2(
     proxies: dict[str, ProxySeries],
     btc_bars_1h: list[Bar] | None,
@@ -190,6 +220,7 @@ def evaluate_layer2(
     breached_core: list[dict] = []
     breached_tiebreakers: list[dict] = []
     missing_core: list[str] = []
+    proxy_status: list[dict] = []
     live_core = 0
     vix_level: float | None = None
     vix_breach: dict | None = None
@@ -200,6 +231,10 @@ def evaluate_layer2(
         pid = spec["id"]
         series = proxies.get(pid) or ProxySeries(pid, spec["symbol_yahoo"], error="missing")
         res = evaluate_proxy(series, spec, cfg, now_utc, max_stale)
+        proxy_status.append(_status_row(
+            pid, "CORE", spec["symbol_yahoo"], series, now_utc, max_stale,
+            res["live"], res.get("level"), bool(res.get("breached")), res.get("reason"),
+        ))
         if not res["live"]:
             missing_core.append(pid)
             continue
@@ -216,6 +251,10 @@ def evaluate_layer2(
         pid = spec["id"]
         series = proxies.get(pid) or ProxySeries(pid, spec["symbol_yahoo"], error="missing")
         res = evaluate_proxy(series, spec, cfg, now_utc, max_stale)
+        proxy_status.append(_status_row(
+            pid, "TIEBREAKER", spec["symbol_yahoo"], series, now_utc, max_stale,
+            res["live"], res.get("level"), bool(res.get("breached")), res.get("reason"),
+        ))
         if res["live"] and res["breached"]:
             breached_tiebreakers.append(res["detail"])
             tie_points += int(spec["points_on_breach"])
@@ -229,10 +268,24 @@ def evaluate_layer2(
     ratios = [r for r in (r1, r4) if r is not None]
     btc_ratio = max(ratios) if ratios else None
 
+    btc_sorted = sorted(btc_bars_1h or [], key=lambda b: b.ts_utc)
+    btc_last = btc_sorted[-1].ts_utc if btc_sorted else None
+    btc_series = ProxySeries("BTC-USD", "BTC-USD", bars_1h=btc_sorted, last_bar_ts_utc=btc_last,
+                             error=None if btc_sorted else "no_bars")
+    btc_age = (now_utc - btc_last.astimezone(timezone.utc)).total_seconds() / 60.0 if btc_last else None
+    btc_live = btc_age is not None and btc_age <= max_stale
+    btc_reason = None if btc_live else (f"stale_{int(btc_age)}m" if btc_age is not None else "no_bars")
+    proxy_status.append(_status_row(
+        "BTC-USD", "CRYPTO", "BTC-USD", btc_series, now_utc, max_stale,
+        btc_live, btc_sorted[-1].close if btc_sorted else None,
+        bool(btc_ratio is not None and btc_ratio >= 2.0), btc_reason,
+    ))
+
     return {
         "live_core_count": live_core,
         "missing_core": missing_core,
         "breached_core": breached_core,
+        "proxy_status": proxy_status,
         "breached_tiebreakers": breached_tiebreakers,
         "vix_level": vix_level,
         "vix_regime": vix_regime,

@@ -130,6 +130,13 @@ def test_fail_closed_when_fewer_than_3_core_proxies_live():
     assert ev["alert_state"] == "DEGRADED_DATA_UNAVAILABLE"
     assert ev["data_status"] == "DEGRADED_DATA_UNAVAILABLE"
     assert set(ev["missing_proxies"]) == {"VIX", "USDJPY", "US10Y"}
+    # Freshness table covers all 5 core + 2 tiebreakers + BTC-USD = 8 rows.
+    ps = {r["id"]: r for r in ev["proxy_eval"]["proxy_status"]}
+    assert len(ps) == 8
+    assert ps["DXY"]["status"] == "FRESH" and ps["DXY"]["age_minutes"] == 0.0
+    assert ps["DXY"]["last_bar_sgt"].endswith("+08:00")
+    assert ps["VIX"]["status"] == "MISSING" and ps["VIX"]["reason"] == "missing"
+    assert ps["BTC-USD"]["status"] == "MISSING" and ps["BTC-USD"]["reason"] == "no_bars"
 
 
 def test_green_noise_auto_drop_on_loud_headline_without_tape_move():

@@ -121,6 +121,7 @@ def evaluate_matrix(
             "score": c_score,
             "live_core_count": l2["live_core_count"],
             "btc_candle_range_atr14_ratio": l2["btc_candle_range_atr14_ratio"],
+            "proxy_status": l2["proxy_status"],
         },
         "regime_match": {
             "signature": sig_id,

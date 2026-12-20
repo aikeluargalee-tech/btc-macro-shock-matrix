@@ -48,7 +48,8 @@
         "vix_level": { "type": ["number", "null"] },
         "score": { "type": "integer", "minimum": 0, "maximum": 50 },
         "live_core_count": { "type": "integer", "minimum": 0 },
-        "btc_candle_range_atr14_ratio": { "type": ["number", "null"] }
+        "btc_candle_range_atr14_ratio": { "type": ["number", "null"] },
+        "proxy_status": { "type": "array" }
       }
     },
     "regime_match": {
